@@ -1,0 +1,63 @@
+(* TML grammar, W3C-style EBNF:  ::=  |  ?  *  +  ( )  "literal"
+   Whitespace and newlines are insignificant except as token separators,
+   so `write 0  move L` on one line is two statements. *)
+
+(* ---------- Program ---------- *)
+
+program      ::= machine* main
+main         ::= "main" ident
+
+(* ---------- Machines ---------- *)
+
+(* A machine body is either structured or raw (styles mix across
+   machines in a program, not within one body). *)
+machine      ::= "machine" ident "{" ( stmt* | state+ ) "}"
+
+(* ---------- Structured style ---------- *)
+
+stmt         ::= move
+               | write
+               | if
+               | while
+               | call
+               | halt
+               | label
+               | goto
+
+move         ::= "move" dir
+write        ::= "write" symbol
+if           ::= "if" cond block ( "else" ( block | if ) )?
+while        ::= "while" cond block
+call         ::= "call" ident
+halt         ::= "accept" | "reject"
+label        ::= "label" ident ":"
+goto         ::= "goto" ident
+
+block        ::= "{" stmt* "}"
+
+(* `read` exists only here, which is how "read is only usable in
+   conditions" is enforced. *)
+cond         ::= "read" ( "==" symbol
+                        | "!=" symbol
+                        | "in" class )
+class        ::= "[" symbol+ "]"
+
+(* ---------- Raw style ---------- *)
+
+state        ::= "state" ident ":" transition+
+transition   ::= "on" ( symbol | class ) "->" action
+action       ::= halt
+               | ( "write" symbol "," )? dir "," ident
+
+(* ---------- Lexical ---------- *)
+
+dir          ::= "L" | "R"
+ident        ::= letter ( letter | digit | "_" )*
+symbol       ::= "_" | "0" | "1" | "#"     (* fixed tape alphabet; _ is blank *)
+letter       ::= [a-zA-Z]
+digit        ::= [0-9]
+comment      ::= "//" [^\n]*        (* skipped like whitespace *)
+
+(* Keywords (reserved, cannot be idents):
+   machine main move write read if else while in call
+   accept reject label goto state on L R *)

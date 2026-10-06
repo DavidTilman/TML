@@ -1,0 +1,100 @@
+Here's a concrete design. The user writes a .tm file and runs it from the command line. Programs can use two styles, which can be mixed: structured code (most of the time) and raw states (when they want exact control).
+
+Shape of a program
+
+// increment.tm — add 1 to a binary number
+
+alphabet { _ 0 1 # }          // logical symbols, compiled to bit pairs
+
+machine increment {
+    // go to the rightmost digit
+    while read != _ { move R }
+    move L
+
+    // carry
+    while read == 1 {
+        write 0
+        move L
+    }
+    write 1
+    accept
+}
+
+main increment
+
+The statements (the whole language, roughly)
+
+┌───────────────────────────┬────────────────────────────────────────────────┐
+│         Statement         │                    Meaning                     │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ move L / move R           │ move the head                                  │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ write s                   │ write a symbol                                 │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ read                      │ the current symbol (only usable in conditions) │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ if read == s { } else { } │ branch on the current cell                     │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ if read in [0 1] { }      │ match a symbol class                           │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ while read != s { }       │ loop                                           │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ call m                    │ run another machine (inlined by the compiler)  │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ accept / reject           │ halt                                           │
+├───────────────────────────┼────────────────────────────────────────────────┤
+│ label x: / goto x         │ raw jumps, for when structure gets in the way  │
+└───────────────────────────┴────────────────────────────────────────────────┘
+
+The language deliberately has no variables or arithmetic. Everything happens on the tape, so it stays honestly a Turing machine.
+
+Reuse via machines (subroutines)
+
+machine to_end {
+    while read != _ { move R }
+}
+
+machine to_start {
+    while read != _ { move L }
+    move R
+}
+
+machine increment {
+    call to_end
+    move L
+    while read == 1 { write 0  move L }
+    write 1
+    call to_start
+    accept
+}
+A small standard library (to_end, to_start, skip_word, copy) could ship with the language.
+
+The raw style, for when you want it
+
+machine flip {
+    state scan:
+        on 0 -> write 1, R, scan
+        on 1 -> write 0, R, scan
+        on _ -> accept
+}
+This maps one-to-one onto transition-table rows, which is useful for teaching and for comparing against the compiled output.
+
+Running it
+
+$ tm run increment.tm --input "1011"
+accept   tape: 1100   steps: 23
+
+$ tm run increment.tm --input "1011" --trace      # step-by-step animation
+$ tm compile increment.tm                          # print the raw binary transition table
+$ tm compile increment.tm --logical                # table before bit-pair encoding
+
+What happens underneath
+
+1. Parse the structured code into an AST.
+2. Lower while/if/call into states and transitions over the logical alphabet {_ 0 1 #}.
+3. Encode each logical symbol as 2 bits, and expand each move and read into small binary sub-machines.
+4. Simulate on a pure {0,1} tape.
+
+The user writes something that reads like a small imperative language, and the result is still a real binary Turing machine you can inspect at every layer.
+
+Next, I can write out the grammar formally (EBNF), or show exactly how a while loop compiles into states.
